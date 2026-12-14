@@ -21,6 +21,7 @@ pipeline {
         booleanParam(defaultValue: false, name: 'RunCoE2e', description: 'Select if you want to run Compliance operator e2e tests. E2e runs after cluster Deployed')
         booleanParam(defaultValue: false, name: 'RunFioE2e', description: 'Select if you want to run Fio operator e2e tests. E2e runs after cluster Deployed')
         booleanParam(defaultValue: false, name: 'InstallLSO', description: 'Install Local Storage Operator')
+        booleanParam(defaultValue: false, name: 'RunNetobservE2e',description: 'Select if you want to run Network Observability Cypress e2e tests')
         string(defaultValue: '', description: 'Enter index image for installing INFO', name: 'IndexImageINFO')
         string(defaultValue: '', description: 'Enter index image for installing LSO', name: 'IndexImageLSO')
         string(defaultValue: '', description: 'Enter index image if you want to run the CO e2e', name: 'IndexImageCo')
@@ -75,7 +76,8 @@ pipeline {
         //LSO 
         ENABLE_LSO_INSTALL = "${params.InstallLSO}"
         LSO_CATALOGSOURCE_IMAGE = "${params.IndexImageLSO}"
-
+        // Network Observability E2E
+        ENABLE_NETOBS_E2E_TEST = "${params.RunNetobservE2e}"
         //Parameters
         REDHAT_RELEASE="${params.RedHatRelease}"
         OCP_RELEASE="${params.Release}"
@@ -328,6 +330,27 @@ pipeline {
                         }
                     }
                 }
+                stage('Network Observability') {
+                    when { expression { return env.ENABLE_NETOBS_E2E_TEST == "true"; } }
+                    steps {
+                        script {
+                            ansiColor('xterm') {
+                            echo ""
+                            }
+                            try {
+                                sh '''
+                                    cd ${WORKSPACE} && chmod +x ./scripts/operator/network_observability.sh && ./scripts/operator/network_observability.sh
+                                '''
+                            }
+                            catch(err) {
+                                echo 'Running Network Observability tests failed!'
+                                failedStages.add(env.STAGE_NAME)
+                                throw err
+                            }
+                        }
+                    }
+                }
+                
 		stage('IngressNodeFirewall operator tests'){
                     when { expression { return env.ENABLE_INFO_E2E_TEST == "true"; } }
                     steps{
