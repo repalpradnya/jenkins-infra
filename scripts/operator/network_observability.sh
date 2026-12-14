@@ -8,7 +8,22 @@ IMAGE="quay.io/rh_ee_ahonkala/console-e2e-ci"
 # Run this script inside the prebuilt image. Podman supplies Node, npm, oc,
 # jq, SSH/SCP and Cypress; they are not installed by this script.
 if [[ "${NETOBS_IN_CI_IMAGE:-}" != "true" ]]; then
-    command -v podman >/dev/null 2>&1 || { echo "ERROR: podman is required" >&2; exit 1; }
+
+    # Install Podman if it is not available.
+    if ! command -v podman >/dev/null 2>&1; then
+        echo "Podman not found. Installing Podman..."
+
+        if command -v dnf >/dev/null 2>&1; then
+            dnf install -y podman
+        elif command -v yum >/dev/null 2>&1; then
+            yum install -y podman
+        else
+            echo "ERROR: Cannot install Podman: dnf/yum not available" >&2
+            exit 1
+        fi
+    fi
+
+    podman --version
     WORKSPACE_HOST="$(cd "${WORKSPACE:-$PWD}" && pwd)"
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
