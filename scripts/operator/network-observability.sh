@@ -44,7 +44,7 @@ KUBECONFIG_PATH="${HOSTDIR}/kubeconfig"
 SUITE2RUN="${SUITE2RUN:-Network_Observability}"
 RETRYMAX="${RETRYMAX:-2}"
 OCP_RELEASE="${OCP_RELEASE:-}"
-MULTISTAGE_PARAM_OVERRIDE_CYPRESS_NOO_CS_IMAGE="${MULTISTAGE_PARAM_OVERRIDE_CYPRESS_NOO_CS_IMAGE:-quay.io/redhat-user-workloads/ocp-network-observab-tenant/catalog-zstream:latest}"
+MULTISTAGE_PARAM_OVERRIDE_CYPRESS_NOO_CS_IMAGE="${MULTISTAGE_PARAM_OVERRIDE_CYPRESS_NOO_CS_IMAGE:-${NOO_CATALOGSOURCE_IMAGE:-}}"
 
 for cmd in oc jq git ssh scp npm cypress; do
     command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: $cmd is missing from $IMAGE" >&2; exit 1; }

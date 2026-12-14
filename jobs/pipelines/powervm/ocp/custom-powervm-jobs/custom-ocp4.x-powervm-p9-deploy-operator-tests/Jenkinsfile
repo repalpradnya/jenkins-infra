@@ -21,12 +21,13 @@ pipeline {
         booleanParam(defaultValue: false, name: 'RunCoE2e', description: 'Select if you want to run Compliance operator e2e tests. E2e runs after cluster Deployed')
         booleanParam(defaultValue: false, name: 'RunFioE2e', description: 'Select if you want to run Fio operator e2e tests. E2e runs after cluster Deployed')
         booleanParam(defaultValue: false, name: 'InstallLSO', description: 'Install Local Storage Operator')
-        booleanParam(defaultValue: false, name: 'RunNetobservE2e',description: 'Select if you want to run Network Observability Cypress e2e tests')
+        booleanParam(defaultValue: false, name: 'RunNetobservE2e',description: 'Select if you want to run Network Observability e2e tests')
         string(defaultValue: '', description: 'Enter index image for installing INFO', name: 'IndexImageINFO')
         string(defaultValue: '', description: 'Enter index image for installing LSO', name: 'IndexImageLSO')
         string(defaultValue: '', description: 'Enter index image if you want to run the CO e2e', name: 'IndexImageCo')
         string(defaultValue: '', description: 'Enter index image if you want to run the FIO e2e', name: 'IndexImagefio')
         string(defaultValue: '', description: 'Enter index image if you want to run the Metallb e2e', name: 'IndexImageMetallb')
+        string(defaultValue: '', description: 'Enter index image if you want to run the NOO e2e', name: 'IndexImageNOO')
     } 
     environment {
         //users and credentials. All must be defined in Jenkins Credentials
@@ -78,6 +79,7 @@ pipeline {
         LSO_CATALOGSOURCE_IMAGE = "${params.IndexImageLSO}"
         // Network Observability E2E
         ENABLE_NETOBS_E2E_TEST = "${params.RunNetobservE2e}"
+        NOO_CATALOGSOURCE_IMAGE = "${params.IndexImageNOO}"
         //Parameters
         REDHAT_RELEASE="${params.RedHatRelease}"
         OCP_RELEASE="${params.Release}"
