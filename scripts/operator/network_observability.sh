@@ -3,27 +3,26 @@
 # HTPasswd/user01 provisioning is intentionally excluded.
 set -Eeuo pipefail
 
+
 IMAGE="quay.io/rh_ee_ahonkala/console-e2e-ci"
 
-# Run this script inside the prebuilt image. Podman supplies Node, npm, oc,
-# jq, SSH/SCP and Cypress; they are not installed by this script.
+# Host-side execution: install Podman and launch the Cypress container.
 if [[ "${NETOBS_IN_CI_IMAGE:-}" != "true" ]]; then
 
-    # Install Podman if it is not available.
-    if ! command -v podman >/dev/null 2>&1; then
-        echo "Podman not found. Installing Podman..."
+    echo "Installing Podman on Debian 12..."
 
-        if command -v dnf >/dev/null 2>&1; then
-            dnf install -y podman
-        elif command -v yum >/dev/null 2>&1; then
-            yum install -y podman
-        else
-            echo "ERROR: Cannot install Podman: dnf/yum not available" >&2
-            exit 1
-        fi
+    apt-get update
+    apt-get install -y podman
+
+    echo "Verifying Podman installation..."
+    if ! command -v podman >/dev/null 2>&1; then
+        echo "ERROR: Podman installation failed."
+        exit 1
     fi
 
     podman --version
+    echo "Podman installation successful."
+
     WORKSPACE_HOST="$(cd "${WORKSPACE:-$PWD}" && pwd)"
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
@@ -39,7 +38,7 @@ if [[ "${NETOBS_IN_CI_IMAGE:-}" != "true" ]]; then
         -e WORKSPACE=/workspace -v "${WORKSPACE_HOST}:/workspace"
         -v "${HOSTDIR_HOST}:/host" -v "${SCRIPT_DIR}:/script:ro" -w /workspace)
 
-    # Mount the existing kubeconfig for the initial oc whoami/API URL lookup.
+    # Mount the existing kubeconfig.
     if [[ -n "${KUBECONFIG:-}" && -f "$KUBECONFIG" ]]; then
         RUN_ARGS+=(-v "${KUBECONFIG}:${KUBECONFIG}:ro" -e "KUBECONFIG=${KUBECONFIG}")
     elif [[ -f "${HOME}/.kube/config" ]]; then
