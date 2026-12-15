@@ -4,17 +4,38 @@
 set -Eeuo pipefail
 
 
+
 IMAGE="quay.io/rh_ee_ahonkala/console-e2e-ci"
 
-# Host-side execution: install Podman and launch the Cypress container.
+# Host-side execution: install Podman and launch Cypress container.
 if [[ "${NETOBS_IN_CI_IMAGE:-}" != "true" ]]; then
 
     echo "Installing Podman on Debian 12..."
 
+    # Temporarily disable Google Chrome repository.
+    for f in /etc/apt/sources.list.d/google-chrome.list \
+             /etc/apt/sources.list.d/google-chrome.sources; do
+        if [[ -f "$f" ]]; then
+            mv "$f" "${f}.disabled"
+            echo "Disabled repository: $f"
+        fi
+    done
+
+    # Switch Debian HTTP repositories to HTTPS.
+    for f in /etc/apt/sources.list \
+             /etc/apt/sources.list.d/debian.sources; do
+        if [[ -f "$f" ]]; then
+            sed -i \
+                -e 's|http://deb.debian.org|https://deb.debian.org|g' \
+                -e 's|http://security.debian.org|https://security.debian.org|g' \
+                "$f"
+        fi
+    done
+
+    # Install Podman.
     apt-get update
     apt-get install -y podman
 
-    echo "Verifying Podman installation..."
     if ! command -v podman >/dev/null 2>&1; then
         echo "ERROR: Podman installation failed."
         exit 1
@@ -38,7 +59,7 @@ if [[ "${NETOBS_IN_CI_IMAGE:-}" != "true" ]]; then
         -e WORKSPACE=/workspace -v "${WORKSPACE_HOST}:/workspace"
         -v "${HOSTDIR_HOST}:/host" -v "${SCRIPT_DIR}:/script:ro" -w /workspace)
 
-    # Mount the existing kubeconfig.
+    # Mount existing kubeconfig.
     if [[ -n "${KUBECONFIG:-}" && -f "$KUBECONFIG" ]]; then
         RUN_ARGS+=(-v "${KUBECONFIG}:${KUBECONFIG}:ro" -e "KUBECONFIG=${KUBECONFIG}")
     elif [[ -f "${HOME}/.kube/config" ]]; then
@@ -48,6 +69,7 @@ if [[ "${NETOBS_IN_CI_IMAGE:-}" != "true" ]]; then
     podman "${RUN_ARGS[@]}" "$IMAGE" bash "/script/${SCRIPT_NAME}"
     exit $?
 fi
+
 
 # All remaining steps run inside quay.io/rh_ee_ahonkala/console-e2e-ci.
 HOSTDIR=/host
