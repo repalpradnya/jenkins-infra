@@ -336,6 +336,34 @@ pipeline {
                 stage('NetObserv') {
                     when { expression { return env.ENABLE_NETOBS_E2E_TEST == "true"; } }
                     stages {
+                        // TEMP DEBUG: remove once the 'docker: not found' issue is fixed.
+                        stage('NetObserv Debug (current agent)') {
+                            steps {
+                                sh '''
+                                    set +e
+                                    echo "NODE_NAME=${NODE_NAME}"
+                                    hostname; whoami
+                                    ls -la /.dockerenv
+                                    which docker nerdctl podman
+                                    ls -l /var/run/docker.sock /run/containerd/containerd.sock
+                                    exit 0
+                                '''
+                            }
+                        }
+                        stage('NetObserv Debug (node)') {
+                            agent { label "${env.NODE_NAME}" }
+                            steps {
+                                sh '''
+                                    set +e
+                                    echo "NODE_NAME=${NODE_NAME}"
+                                    hostname; whoami
+                                    ls -la /.dockerenv
+                                    which docker nerdctl podman
+                                    ls -l /var/run/docker.sock /run/containerd/containerd.sock
+                                    exit 0
+                                '''
+                            }
+                        }
                         stage('NetObserv Backend') {
                             steps {
                                 stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
