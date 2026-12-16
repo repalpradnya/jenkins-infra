@@ -368,7 +368,7 @@ pipeline {
                             agent {
                                 docker {
                                     image 'quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26'
-                                    label 'jump-vpc-x86_64'
+                                    label "${env.NODE_NAME}"
                                     args '-u root -v /etc/resolv.conf:/etc/resolv.conf'
                                 }
                             }
