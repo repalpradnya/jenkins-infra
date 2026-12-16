@@ -53,44 +53,15 @@ run_backend() {
 
 # ============================================================
 # Frontend: Cypress tests
-# The Jenkins agent has no docker CLI, so launch_frontend_container
-# starts the Cypress image with nerdctl and re-runs this script in it.
-# run_frontend then executes directly inside that container.
+# Runs directly inside the console-e2e-ci Docker agent
+# (stage-level docker agent in the Jenkinsfile, no nested container).
+# Node, npm, Cypress, browser, oc, jq, git come from that image.
 # ============================================================
-
-CYPRESS_IMAGE="quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26"
-
-launch_frontend_container() {
-    echo "Starting Cypress container ${CYPRESS_IMAGE} with nerdctl..."
-
-    nerdctl pull "$CYPRESS_IMAGE"
-
-    # Same path inside and outside so the workspace bind mount matches the host path.
-    # Runs as root (needed for /etc/hosts and bastion auth fetch); files are
-    # chown'ed back to the Jenkins user on exit so cleanWs works.
-    nerdctl run --rm \
-        --net host \
-        --entrypoint bash \
-        -v /etc/resolv.conf:/etc/resolv.conf \
-        -v "${WORKSPACE}:${WORKSPACE}" \
-        -w "${WORKSPACE}" \
-        -e NETOBS_IN_CONTAINER=1 \
-        -e NETOBS_TEST_TYPE=frontend \
-        -e HOST_UID="$(id -u)" \
-        -e HOST_GID="$(id -g)" \
-        -e WORKSPACE \
-        -e BASTION_IP \
-        -e OCP_RELEASE \
-        -e NOO_CATALOGSOURCE_IMAGE \
-        -e SUITE2RUN \
-        -e RETRYMAX \
-        "$CYPRESS_IMAGE" \
-        "${WORKSPACE}/scripts/operator/network_observability.sh"
-}
 
 run_frontend() {
 
-    trap 'chown -R "${HOST_UID:-0}:${HOST_GID:-0}" "${WORKSPACE}/netobserv-host" "${WORKSPACE}/netobserv-web-console" 2>/dev/null || true' EXIT
+    # Container runs as root; hand files back to the workspace owner so cleanWs works.
+    trap 'chown -R "$(stat -c %u:%g "${WORKSPACE}")" "${WORKSPACE}/netobserv-host" "${WORKSPACE}/netobserv-web-console" 2>/dev/null || true' EXIT
 
     HOSTDIR="${WORKSPACE}/netobserv-host"
     PLUGIN_DIR="${WORKSPACE}/netobserv-web-console"
@@ -249,11 +220,7 @@ case "$NETOBS_TEST_TYPE" in
         run_backend
         ;;
     frontend)
-        if [[ "${NETOBS_IN_CONTAINER:-0}" == "1" ]]; then
-            run_frontend
-        else
-            launch_frontend_container
-        fi
+        run_frontend
         ;;
     *)
         echo "Set NETOBS_TEST_TYPE to backend or frontend."

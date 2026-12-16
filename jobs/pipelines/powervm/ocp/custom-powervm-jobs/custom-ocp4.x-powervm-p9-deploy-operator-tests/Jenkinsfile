@@ -338,6 +338,7 @@ pipeline {
                     stages {
                         stage('NetObserv Backend') {
                             steps {
+                                stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
                                 script {
                                     ansiColor('xterm') {
                                         echo "Running NetObserv Backend Tests"
@@ -359,9 +360,20 @@ pipeline {
                                 }
                             }
                         }
-                        // Frontend runs the Cypress image via nerdctl from the script (no docker CLI on this agent)
+                        // Frontend runs in the console-e2e-ci image (node, npm, cypress, chrome, oc, jq).
+                        // No reuseNode: the container is started from the host node, not from inside the
+                        // inbound-agent container (which has no docker CLI). It gets a fresh workspace,
+                        // so the bastion ssh key is stashed here and unstashed in the frontend stage.
                         stage('NetObserv Frontend') {
+                            agent {
+                                docker {
+                                    image 'quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26'
+                                    label 'jump-vpc-x86_64'
+                                    args '-u root -v /etc/resolv.conf:/etc/resolv.conf'
+                                }
+                            }
                             steps {
+                                unstash 'netobs-bastion-key'
                                 script {
                                     ansiColor('xterm') {
                                         echo "Running NetObserv Frontend Tests"
@@ -370,6 +382,7 @@ pipeline {
                                         withEnv(['NETOBS_TEST_TYPE=frontend']) {
                                             sh '''
                                                 cd ${WORKSPACE}
+                                                chmod 600 deploy/id_rsa
                                                 chmod +x ./scripts/operator/network_observability.sh
                                                 ./scripts/operator/network_observability.sh
                                             '''
