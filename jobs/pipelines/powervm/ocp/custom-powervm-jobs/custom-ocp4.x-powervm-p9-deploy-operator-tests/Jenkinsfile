@@ -93,7 +93,7 @@ pipeline {
     stages {
         stage('Clone ansible extra') {
             steps {
-                cloneRepo("https://github.com/ocp-power-automation/ocp4-playbooks-extras", "ocp4-playbooks-extras", "*/main")
+                cloneRepo("https://github.com/repalpradnya/ocp4-playbooks-extras", "ocp4-playbooks-extras", "*/noo-backend")
             }
         }
         stage('Setup Common Environment Variables') {
@@ -333,66 +333,70 @@ pipeline {
                     }
                 }
                 
-                stage('NetObserv') {
-                    when { expression { return env.ENABLE_NETOBS_E2E_TEST == "true"; } }
-                    stages {
-                        stage('NetObserv Backend') {
-                            steps {
-                                script {
-                                    ansiColor('xterm') {
-                                        echo "Running NetObserv Backend Tests"
-                                    }
-                                    try {
-                                        withEnv(['NETOBS_TEST_TYPE=backend']) {
-                                            sh '''
-                                                cd ${WORKSPACE}
-                                                chmod +x ./scripts/operator/network_observability.sh
-                                                ./scripts/operator/network_observability.sh
-                                            '''
-                                        }
-                                    }
-                                    catch(err) {
-                                        echo 'Running NetObserv Backend tests failed!'
-                                        failedStages.add(env.STAGE_NAME)
-                                        throw err
-                                    }
-                                }
-                            }
-                        }
-                        stage('NetObserv Frontend') {
-                            agent {
-                                docker {
-                                    image 'quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26'
-                                    label 'jump-vpc-x86_64'
-                                    reuseNode true
-                                    args '-u root -v /etc/resolv.conf:/etc/resolv.conf'
-                                }
-                            }
-                            steps {
-                                script {
-                                    ansiColor('xterm') {
-                                        echo "Running NetObserv Frontend Tests"
-                                    }
-                                    try {
-                                        withEnv(['NETOBS_TEST_TYPE=frontend']) {
-                                            sh '''
-                                                cd ${WORKSPACE}
-                                                chmod +x ./scripts/operator/network_observability.sh
-                                                ./scripts/operator/network_observability.sh
-                                            '''
-                                        }
-                                    }
-                                    catch(err) {
-                                        echo 'Running NetObserv Frontend tests failed!'
-                                        failedStages.add(env.STAGE_NAME)
-                                        throw err
-                                    }
-                                }
-                            }
-                        }
-                    }
+stage('NetObserv Backend') {
+    when {
+        expression { return env.ENABLE_NETOBS_E2E_TEST == "true" }
+    }
+    steps {
+        script {
+            ansiColor('xterm') {
+                echo "Running NetObserv Backend Tests"
+            }
+            try {
+                withEnv(['NETOBS_TEST_TYPE=backend']) {
+                    sh '''
+                        cd ${WORKSPACE}
+                        chmod +x ./scripts/operator/network_observability.sh
+                        ./scripts/operator/network_observability.sh
+                    '''
                 }
-                stage('IngressNodeFirewall operator tests'){
+            }
+            catch(err) {
+                echo 'Running NetObserv Backend tests failed!'
+                failedStages.add(env.STAGE_NAME)
+                throw err
+            }
+        }
+    }
+}
+
+stage('NetObserv Frontend') {
+    when {
+        expression { return env.ENABLE_NETOBS_E2E_TEST == "true" }
+    }
+    agent {
+        docker {
+            image 'quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26'
+            label 'jump-vpc-x86_64'
+            reuseNode true
+            args '-v /etc/resolv.conf:/etc/resolv.conf'
+        }
+    }
+    steps {
+        script {
+            ansiColor('xterm') {
+                echo "Running NetObserv Frontend Tests"
+            }
+            try {
+                withEnv(['NETOBS_TEST_TYPE=frontend']) {
+                    sh '''
+                        cd ${WORKSPACE}
+                        chmod +x ./scripts/operator/network_observability.sh
+                        ./scripts/operator/network_observability.sh
+                    '''
+                }
+            }
+            catch(err) {
+                echo 'Running NetObserv Frontend tests failed!'
+                failedStages.add(env.STAGE_NAME)
+                throw err
+            }
+        }
+    }
+}
+
+                
+		stage('IngressNodeFirewall operator tests'){
                     when { expression { return env.ENABLE_INFO_E2E_TEST == "true"; } }
                     steps{
                         script{
@@ -440,7 +444,7 @@ pipeline {
     }
     post {
         always {
-            archiveAllArtifacts("deploy/croo_e2e_output_*.txt", "deploy/e2e-metallb-repo-logs.txt", "deploy/e2e-metallb-private-logs.txt", "deploy/e2e-output.txt", "deploy/e2e-re-run-output-*.txt", "deploy/fio-e2e-*.txt", "deploy/vars.tfvars", "netobserv-host/**", "netobserv-web-console/web/gui_test_screenshots/**")
+            archiveAllArtifacts("deploy/croo_e2e_output_*.txt", "deploy/e2e-metallb-repo-logs.txt", "deploy/e2e-metallb-private-logs.txt", "deploy/e2e-output.txt", "deploy/e2e-re-run-output-*.txt", "deploy/fio-e2e-*.txt", "deploy/vars.tfvars")
             cleanupOcp4Cluster()
             checkInfraError()
             script{
