@@ -336,34 +336,6 @@ pipeline {
                 stage('NetObserv') {
                     when { expression { return env.ENABLE_NETOBS_E2E_TEST == "true"; } }
                     stages {
-                        // TEMP DEBUG: remove once the 'docker: not found' issue is fixed.
-                        stage('NetObserv Debug (current agent)') {
-                            steps {
-                                sh '''
-                                    set +e
-                                    echo "NODE_NAME=${NODE_NAME}"
-                                    hostname; whoami
-                                    ls -la /.dockerenv
-                                    which docker nerdctl podman
-                                    ls -l /var/run/docker.sock /run/containerd/containerd.sock
-                                    exit 0
-                                '''
-                            }
-                        }
-                        stage('NetObserv Debug (node)') {
-                            agent { label "${env.NODE_NAME}" }
-                            steps {
-                                sh '''
-                                    set +e
-                                    echo "NODE_NAME=${NODE_NAME}"
-                                    hostname; whoami
-                                    ls -la /.dockerenv
-                                    which docker nerdctl podman
-                                    ls -l /var/run/docker.sock /run/containerd/containerd.sock
-                                    exit 0
-                                '''
-                            }
-                        }
                         stage('NetObserv Backend') {
                             steps {
                                 stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
@@ -388,16 +360,25 @@ pipeline {
                                 }
                             }
                         }
-                        // Frontend runs in the console-e2e-ci image (node, npm, cypress, chrome, oc, jq).
-                        // No reuseNode: the container is started from the host node, not from inside the
-                        // inbound-agent container (which has no docker CLI). It gets a fresh workspace,
-                        // so the bastion ssh key is stashed here and unstashed in the frontend stage.
+                        // Frontend runs in a Kubernetes pod using the console-e2e-ci image
+                        // (node, npm, cypress, chrome, oc, jq) on an amd64 node. No docker is needed on the node.
+                        // The pod gets a fresh workspace, so the bastion ssh key is stashed in the backend
+                        // stage and unstashed here. The steps run inside container('cypress').
                         stage('NetObserv Frontend') {
                             agent {
-                                docker {
-                                    image 'quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26'
-                                    label "${env.NODE_NAME}"
-                                    args '-u root -v /etc/resolv.conf:/etc/resolv.conf'
+                                kubernetes {
+                                    yaml '''
+spec:
+  nodeSelector:
+    kubernetes.io/arch: amd64
+  containers:
+  - name: cypress
+    image: quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26
+    command: ["sleep"]
+    args: ["infinity"]
+    securityContext:
+      runAsUser: 0
+'''
                                 }
                             }
                             steps {
@@ -407,13 +388,15 @@ pipeline {
                                         echo "Running NetObserv Frontend Tests"
                                     }
                                     try {
-                                        withEnv(['NETOBS_TEST_TYPE=frontend']) {
-                                            sh '''
-                                                cd ${WORKSPACE}
-                                                chmod 600 deploy/id_rsa
-                                                chmod +x ./scripts/operator/network_observability.sh
-                                                ./scripts/operator/network_observability.sh
-                                            '''
+                                        container('cypress') {
+                                            withEnv(['NETOBS_TEST_TYPE=frontend']) {
+                                                sh '''
+                                                    cd ${WORKSPACE}
+                                                    chmod 600 deploy/id_rsa
+                                                    chmod +x ./scripts/operator/network_observability.sh
+                                                    ./scripts/operator/network_observability.sh
+                                                '''
+                                            }
                                         }
                                     }
                                     catch(err) {
