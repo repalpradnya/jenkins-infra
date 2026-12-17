@@ -373,6 +373,7 @@ pipeline {
                         stage('NetObserv Frontend') {
                             agent {
                                 kubernetes {
+                                    inheritFrom 'jenkins-agent'
                                     yaml '''
 spec:
   nodeSelector:
