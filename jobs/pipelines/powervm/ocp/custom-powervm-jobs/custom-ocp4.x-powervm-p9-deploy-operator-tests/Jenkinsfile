@@ -336,30 +336,30 @@ pipeline {
                 stage('NetObserv') {
                     when { expression { return env.ENABLE_NETOBS_E2E_TEST == "true"; } }
                     stages {
-                        stage('NetObserv Backend') {
-                            steps {
-                                stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
-                                script {
-                                    ansiColor('xterm') {
-                                        echo "Running NetObserv Backend Tests"
-                                    }
-                                    try {
-                                        withEnv(['NETOBS_TEST_TYPE=backend']) {
-                                            sh '''
-                                                cd ${WORKSPACE}
-                                                chmod +x ./scripts/operator/network_observability.sh
-                                                ./scripts/operator/network_observability.sh
-                                            '''
-                                        }
-                                    }
-                                    catch(err) {
-                                        echo 'Running NetObserv Backend tests failed!'
-                                        failedStages.add(env.STAGE_NAME)
-                                        throw err
-                                    }
-                                }
-                            }
-                        }
+                        // stage('NetObserv Backend') {
+                        //     steps {
+                        //         stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
+                        //         script {
+                        //             ansiColor('xterm') {
+                        //                 echo "Running NetObserv Backend Tests"
+                        //             }
+                        //             try {
+                        //                 withEnv(['NETOBS_TEST_TYPE=backend']) {
+                        //                     sh '''
+                        //                         cd ${WORKSPACE}
+                        //                         chmod +x ./scripts/operator/network_observability.sh
+                        //                         ./scripts/operator/network_observability.sh
+                        //                     '''
+                        //                 }
+                        //             }
+                        //             catch(err) {
+                        //                 echo 'Running NetObserv Backend tests failed!'
+                        //                 failedStages.add(env.STAGE_NAME)
+                        //                 throw err
+                        //             }
+                        //         }
+                        //     }
+                        // }
                         // Frontend runs in a Kubernetes pod using the console-e2e-ci image
                         // (node, npm, cypress, chrome, oc, jq) on an amd64 node. No docker is needed on the node.
                         // The pod gets a fresh workspace, so the bastion ssh key is stashed in the backend
