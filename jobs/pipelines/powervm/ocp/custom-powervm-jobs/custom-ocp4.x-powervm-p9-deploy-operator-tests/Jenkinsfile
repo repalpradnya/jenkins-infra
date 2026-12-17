@@ -360,10 +360,16 @@ pipeline {
                         //         }
                         //     }
                         // }
+                        // The frontend pod gets a fresh workspace, so stash the bastion ssh key here
+                        // (independent of the backend stage, which can be disabled).
+                        stage('NetObserv Stash Key') {
+                            steps {
+                                stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
+                            }
+                        }
                         // Frontend runs in a Kubernetes pod using the console-e2e-ci image
                         // (node, npm, cypress, chrome, oc, jq) on an amd64 node. No docker is needed on the node.
-                        // The pod gets a fresh workspace, so the bastion ssh key is stashed in the backend
-                        // stage and unstashed here. The steps run inside container('cypress').
+                        // The key is unstashed here and the steps run inside container('cypress').
                         stage('NetObserv Frontend') {
                             agent {
                                 kubernetes {
