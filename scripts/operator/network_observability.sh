@@ -150,7 +150,13 @@ run_frontend() {
     # 5. Make cluster routes resolvable and create Cypress input.
     OCP_ROUTES="$(oc get routes -A --no-headers | awk '{print $3}' | paste -sd ' ' -)"
 
-    [[ -z "$OCP_ROUTES" ]] || echo "$BASTION_IP $OCP_ROUTES" >> /etc/hosts
+    if [[ -n "$OCP_ROUTES" ]]; then
+        if [[ -w /etc/hosts ]]; then
+            echo "$BASTION_IP $OCP_ROUTES" >> /etc/hosts
+        else
+            echo "WARNING: /etc/hosts is not writable (container is not root); cluster routes may not resolve."
+        fi
+    fi
 
     jq -n \
         --arg apiurl "$APIURL" \

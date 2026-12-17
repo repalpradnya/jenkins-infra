@@ -382,8 +382,6 @@ spec:
     image: quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26
     command: ["sleep"]
     args: ["infinity"]
-    securityContext:
-      runAsUser: 0
 '''
                                 }
                             }
