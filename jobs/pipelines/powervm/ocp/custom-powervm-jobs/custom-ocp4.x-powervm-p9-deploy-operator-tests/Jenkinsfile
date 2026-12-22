@@ -373,7 +373,9 @@ pipeline {
                         stage('NetObserv Frontend') {
                             agent {
                                 kubernetes {
-                                    inheritFrom 'jenkins-agent'
+                                    // Force an emptyDir workspace volume: the cloud default is not writable
+                                    // by the random non-root UID that OpenShift assigns (jnlp AccessDenied).
+                                    workspaceVolume emptyDirWorkspaceVolume()
                                     yaml '''
 spec:
   nodeSelector:
