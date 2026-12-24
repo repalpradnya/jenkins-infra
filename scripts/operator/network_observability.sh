@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # NetObserv backend and frontend automation.
 # Backend and frontend both run on the existing Jenkins inbound-agent.
-# Frontend installs its own dependencies (Node.js, Cypress, browser libraries).
+# Frontend installs its own dependencies (Node.js, plus Cypress through npm install).
 # HTPasswd/user01 provisioning is intentionally excluded.
 
 set -Eeuo pipefail
@@ -54,7 +54,7 @@ run_backend() {
 # ============================================================
 # Frontend: Cypress tests
 # Runs directly on the pipeline agent (no nested container).
-# install_frontend_dependencies installs what the agent image lacks.
+# install_frontend_dependencies downloads Node.js; nothing is installed with apt.
 # ============================================================
 
 NODE_VERSION="${NODE_VERSION:-20.18.1}"
@@ -70,32 +70,6 @@ as_root() {
 
 install_frontend_dependencies() {
     echo "Installing frontend dependencies..."
-
-    # Chrome apt repo can break 'apt-get update' (key/expiry); disable it for this run.
-    for f in /etc/apt/sources.list.d/google-chrome.list \
-             /etc/apt/sources.list.d/google-chrome.sources; do
-        if [[ -f "$f" ]]; then
-            as_root mv "$f" "${f}.disabled"
-            echo "Disabled repository: $f"
-        fi
-    done
-
-    # Use HTTPS for Debian repositories.
-    for f in /etc/apt/sources.list \
-             /etc/apt/sources.list.d/debian.sources; do
-        if [[ -f "$f" ]]; then
-            as_root sed -i \
-                -e 's|http://deb.debian.org|https://deb.debian.org|g' \
-                -e 's|http://security.debian.org|https://security.debian.org|g' \
-                "$f"
-        fi
-    done
-
-    # System packages: tools used by this script plus the libraries Cypress (Electron) needs.
-    as_root apt-get update
-    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        ca-certificates curl git openssh-client xz-utils xauth xvfb \
-        libgtk-3-0 libgbm1 libnss3 libxss1 libasound2 libxtst6 libnotify4
 
     # Node.js: unpack into the workspace so no root is needed and nothing leaks between jobs.
     if [[ "$(uname -m)" != "x86_64" ]]; then
@@ -115,7 +89,7 @@ install_frontend_dependencies() {
     export CYPRESS_CACHE_FOLDER="${WORKSPACE}/.cache/Cypress"
     mkdir -p "$CYPRESS_CACHE_FOLDER"
 
-    for tool in git scp oc node npm; do
+    for tool in node npm; do
         command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: required tool missing: $tool"; exit 1; }
     done
 
@@ -209,7 +183,13 @@ run_frontend() {
         --insecure-skip-tls-verify=true
 
     CONSOLE_URL="$(oc get consoles.config.openshift.io cluster \
-        -o jsonpath='{.status.appsConsoleURL}')"
+        -o jsonpath='{.status.consoleURL}')"
+
+    # Fail fast: with an empty URL Cypress falls back to http://localhost:9001 and waits on it.
+    if [[ -z "$CONSOLE_URL" ]]; then
+        echo "ERROR: could not read the console URL from the cluster (consoles.config.openshift.io/cluster)."
+        exit 1
+    fi
 
     export CYPRESS_BASE_URL="$CONSOLE_URL"
 
