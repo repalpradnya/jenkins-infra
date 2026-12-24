@@ -360,50 +360,21 @@ pipeline {
                         //         }
                         //     }
                         // }
-                        // The frontend pod gets a fresh workspace, so stash the bastion ssh key here
-                        // (independent of the backend stage, which can be disabled).
-                        stage('NetObserv Stash Key') {
-                            steps {
-                                stash name: 'netobs-bastion-key', includes: 'deploy/id_rsa'
-                            }
-                        }
-                        // Frontend runs in a Kubernetes pod using the console-e2e-ci image
-                        // (node, npm, cypress, chrome, oc, jq) on an amd64 node. No docker is needed on the node.
-                        // The key is unstashed here and the steps run inside container('cypress').
+                        // Frontend runs on the pipeline agent. The script installs Node.js, Cypress
+                        // and the other dependencies itself, so no extra image, pod or stash is needed.
                         stage('NetObserv Frontend') {
-                            agent {
-                                kubernetes {
-                                    // Force an emptyDir workspace volume: the cloud default is not writable
-                                    // by the random non-root UID that OpenShift assigns (jnlp AccessDenied).
-                                    workspaceVolume emptyDirWorkspaceVolume()
-                                    yaml '''
-spec:
-  nodeSelector:
-    kubernetes.io/arch: amd64
-  containers:
-  - name: cypress
-    image: quay.io/rh_ee_ahonkala/console-e2e-ci:v22.06.26
-    command: ["sleep"]
-    args: ["infinity"]
-'''
-                                }
-                            }
                             steps {
-                                unstash 'netobs-bastion-key'
                                 script {
                                     ansiColor('xterm') {
                                         echo "Running NetObserv Frontend Tests"
                                     }
                                     try {
-                                        container('cypress') {
-                                            withEnv(['NETOBS_TEST_TYPE=frontend']) {
-                                                sh '''
-                                                    cd ${WORKSPACE}
-                                                    chmod 600 deploy/id_rsa
-                                                    chmod +x ./scripts/operator/network_observability.sh
-                                                    ./scripts/operator/network_observability.sh
-                                                '''
-                                            }
+                                        withEnv(['NETOBS_TEST_TYPE=frontend']) {
+                                            sh '''
+                                                cd ${WORKSPACE}
+                                                chmod +x ./scripts/operator/network_observability.sh
+                                                ./scripts/operator/network_observability.sh
+                                            '''
                                         }
                                     }
                                     catch(err) {

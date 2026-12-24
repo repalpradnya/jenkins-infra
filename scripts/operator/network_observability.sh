@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # NetObserv backend and frontend automation.
-# Backend runs on the existing Jenkins inbound-agent.
-# Frontend runs directly inside console-e2e-ci Docker agent.
+# Backend and frontend both run on the existing Jenkins inbound-agent.
+# Frontend installs its own dependencies (Node.js, Cypress, browser libraries).
 # HTPasswd/user01 provisioning is intentionally excluded.
 
 set -Eeuo pipefail
@@ -53,15 +53,81 @@ run_backend() {
 
 # ============================================================
 # Frontend: Cypress tests
-# Runs directly inside the console-e2e-ci Docker agent
-# (stage-level docker agent in the Jenkinsfile, no nested container).
-# Node, npm, Cypress, browser, oc, jq, git come from that image.
+# Runs directly on the pipeline agent (no nested container).
+# install_frontend_dependencies installs what the agent image lacks.
 # ============================================================
+
+NODE_VERSION="${NODE_VERSION:-20.18.1}"
+
+# Run a command as root: directly if already root, otherwise through sudo.
+as_root() {
+    if [[ "$(id -u)" == "0" ]]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+install_frontend_dependencies() {
+    echo "Installing frontend dependencies..."
+
+    # Chrome apt repo can break 'apt-get update' (key/expiry); disable it for this run.
+    for f in /etc/apt/sources.list.d/google-chrome.list \
+             /etc/apt/sources.list.d/google-chrome.sources; do
+        if [[ -f "$f" ]]; then
+            as_root mv "$f" "${f}.disabled"
+            echo "Disabled repository: $f"
+        fi
+    done
+
+    # Use HTTPS for Debian repositories.
+    for f in /etc/apt/sources.list \
+             /etc/apt/sources.list.d/debian.sources; do
+        if [[ -f "$f" ]]; then
+            as_root sed -i \
+                -e 's|http://deb.debian.org|https://deb.debian.org|g' \
+                -e 's|http://security.debian.org|https://security.debian.org|g' \
+                "$f"
+        fi
+    done
+
+    # System packages: tools used by this script plus the libraries Cypress (Electron) needs.
+    as_root apt-get update
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git openssh-client xz-utils xauth xvfb \
+        libgtk-3-0 libgbm1 libnss3 libxss1 libasound2 libxtst6 libnotify4
+
+    # Node.js: unpack into the workspace so no root is needed and nothing leaks between jobs.
+    if [[ "$(uname -m)" != "x86_64" ]]; then
+        echo "ERROR: Cypress frontend tests need an x86_64 agent, found $(uname -m)"
+        exit 1
+    fi
+
+    NODE_DIR="${WORKSPACE}/.tools/node-v${NODE_VERSION}-linux-x64"
+    if [[ ! -x "${NODE_DIR}/bin/node" ]]; then
+        mkdir -p "${WORKSPACE}/.tools"
+        curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+            | tar -xJ -C "${WORKSPACE}/.tools"
+    fi
+    export PATH="${NODE_DIR}/bin:${PATH}"
+
+    # Keep the Cypress binary cache inside the workspace.
+    export CYPRESS_CACHE_FOLDER="${WORKSPACE}/.cache/Cypress"
+    mkdir -p "$CYPRESS_CACHE_FOLDER"
+
+    for tool in git scp oc node npm; do
+        command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: required tool missing: $tool"; exit 1; }
+    done
+
+    echo "node $(node --version), npm $(npm --version)"
+}
 
 run_frontend() {
 
-    # Container runs as root; hand files back to the workspace owner so cleanWs works.
-    trap 'chown -R "$(stat -c %u:%g "${WORKSPACE}")" "${WORKSPACE}/netobserv-host" "${WORKSPACE}/netobserv-web-console" 2>/dev/null || true' EXIT
+    # Hand files back to the workspace owner so cleanWs works if this ran as root.
+    trap 'chown -R "$(stat -c %u:%g "${WORKSPACE}")" "${WORKSPACE}/netobserv-host" "${WORKSPACE}/netobserv-web-console" "${WORKSPACE}/.tools" "${WORKSPACE}/.cache" 2>/dev/null || true' EXIT
+
+    install_frontend_dependencies
 
     HOSTDIR="${WORKSPACE}/netobserv-host"
     PLUGIN_DIR="${WORKSPACE}/netobserv-web-console"
@@ -147,49 +213,21 @@ run_frontend() {
 
     export CYPRESS_BASE_URL="$CONSOLE_URL"
 
-    # 5. Make cluster routes resolvable and create Cypress input.
+    # 5. Make cluster routes resolvable.
     OCP_ROUTES="$(oc get routes -A --no-headers | awk '{print $3}' | paste -sd ' ' -)"
 
     if [[ -n "$OCP_ROUTES" ]]; then
-        if [[ -w /etc/hosts ]]; then
-            echo "$BASTION_IP $OCP_ROUTES" >> /etc/hosts
-        else
-            echo "WARNING: /etc/hosts is not writable (container is not root); cluster routes may not resolve."
-        fi
+        echo "$BASTION_IP $OCP_ROUTES" | as_root tee -a /etc/hosts >/dev/null
     fi
-
-    jq -n \
-        --arg apiurl "$APIURL" \
-        --arg console_url "$CONSOLE_URL" \
-        --arg idp kube:admin \
-        --arg idp_user kubeadmin \
-        --arg idp_password "$OCADMPW" \
-        --arg driver Cypress \
-        --arg suite "$SUITE2RUN" \
-        --arg browser electron \
-        --argjson jtimeout 180000 \
-        --argjson retries "$RETRYMAX" \
-        --arg ocp_version "$OCP_RELEASE" \
-        '{
-            apiurl:$apiurl,
-            console_url:$console_url,
-            idp:$idp,
-            idp_user:$idp_user,
-            idp_password:$idp_password,
-            driver:$driver,
-            suite:$suite,
-            browser:$browser,
-            jtimeout:$jtimeout,
-            retries:$retries,
-            ocp_version:$ocp_version
-        }' > "$HOSTDIR/input.json"
 
     # 6. Install repository-specific npm packages.
     cd "$PLUGIN_DIR/web"
 
     if [[ ! -d node_modules ]]; then
-        CYPRESS_INSTALL_BINARY=0 npm install
+        npm install
     fi
+
+    npx cypress verify
 
     # 7. Run Cypress tests and retain logs/screenshots.
     NOW="$(date '+%Y%m%d-%H%M%S')"
@@ -199,7 +237,7 @@ run_frontend() {
     mkdir -p "$OUTDIR"
 
     set +e
-    NO_COLOR=1 cypress run \
+    NO_COLOR=1 npx cypress run \
         --spec 'cypress/integration-tests/**' \
         --config "retries=${RETRYMAX}" 2>&1 | tee "$LOGFILE"
 
